@@ -34,7 +34,7 @@ jobs:
       TZ: Asia/Shanghai
       PLAYWRIGHT_HEADLESS: "1"
       PLAYWRIGHT_DEBUG_SCREENSHOT: "0"
-      APP_DATA_DIR: ${{ runner.temp }}/netease-action-data
+      APP_DATA_DIR: /tmp/netease-action-data
       NETEASE_COOKIE: ${{ secrets.NETEASE_COOKIE }}
       MUSIC_U: ${{ secrets.MUSIC_U }}
       NETEASE_ACTION_TASKS: ${{ github.event.inputs.tasks || vars.NETEASE_ACTION_TASKS || 'checkin,auto' }}
