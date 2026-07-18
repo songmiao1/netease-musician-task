@@ -46,25 +46,25 @@ jobs:
 
     steps:
       - name: Checkout GitHub Actions runner branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: codex/github-actions-runner
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Cache Playwright browser
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
 
       - name: Restore task state
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .action-state
           key: netease-action-state-${{ github.run_id }}
@@ -86,7 +86,7 @@ jobs:
 
       - name: Save task state
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .action-state
           key: netease-action-state-${{ github.run_id }}
