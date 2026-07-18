@@ -62,6 +62,28 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 > 本地调试想看真实浏览器窗口：在「全局设置」里关闭「无头模式」，或设环境变量 `PLAYWRIGHT_HEADLESS=0`。
 
+### GitHub Actions（Cookie 模式）
+
+仓库内置 `.github/workflows/daily-task.yml`，每天北京时间 `09:30` 启动临时 Chromium，执行签到和智能间隔任务。Actions 只运行一次性任务，不会启动 Web 管理界面。
+
+在仓库 `Settings → Secrets and variables → Actions` 中配置：
+
+1. 添加 Secret `NETEASE_COOKIE`，值为完整 Cookie，例如 `MUSIC_U=...; __csrf=...`。
+2. 如果只有 `MUSIC_U` 的值，也可以只添加 Secret `MUSIC_U`，无需带 `MUSIC_U=` 前缀。
+3. 打开 `Actions → Daily NetEase Musician Tasks → Run workflow` 手动试跑。
+
+定时运行默认执行 `checkin,auto`：每天签到；VIP 到可领取时间时优先领取，否则每隔 3 天发布并删除一次动态，每月最多 4 次。以下 Repository Variables 可以覆盖默认值：
+
+| Variable | 默认值 | 说明 |
+|---|---:|---|
+| `NETEASE_ACTION_TASKS` | `checkin,auto` | 定时任务组合，可用 `checkin`、`auto`、`publish`、`vip` |
+| `NETEASE_ACTION_INTERVAL_DAYS` | `3` | 自动发布动态的最小间隔天数 |
+| `NETEASE_ACTION_MAX_MONTHLY_SENDS` | `4` | 每月自动发布次数上限 |
+| `NETEASE_PUBLISH_MESSAGE` | 日期 + `分享音乐` | 发布动态的文案 |
+| `NETEASE_SEARCH_KEYWORD` | `你好` | 发布动态时搜索的配乐关键词 |
+
+间隔任务状态通过 GitHub Actions Cache 保存；浏览器 Profile 和 Cookie 不写入缓存。Cookie 失效后需要更新 Secret。
+
 ## 功能特性
 
 - ✅ **完全浏览器自动化**：签到 / 发布动态 / VIP 领取全部走浏览器，规避接口风控

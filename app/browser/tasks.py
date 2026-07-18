@@ -18,7 +18,13 @@ from typing import Any, Optional
 from playwright.sync_api import Page
 
 from app.browser import selectors as S
-from app.browser.helpers import cookies_to_str, fetch_session_user, first_with_selector, scopes
+from app.browser.helpers import (
+    cookies_to_str,
+    fetch_session_user,
+    first_with_selector,
+    inject_cookie_header,
+    scopes,
+)
 from app.browser.manager import run_with_context
 from app.event_bus import bus
 from app.logging_conf import logger
@@ -145,6 +151,7 @@ def do_daily_run(
     interval_kind: str = "publish",   # 'publish' 或 'vip'
     publish_msg: str = "",
     search_keyword: str = "你好",
+    cookie_header: str = "",
 ) -> dict:
     """
     在**同一浏览器会话**内按需执行签到 / 间隔任务，中途不关闭浏览器：
@@ -157,6 +164,13 @@ def do_daily_run(
     result: dict[str, Any] = {"checkin": None, "interval": None}
 
     with run_with_context(profile_dir, account_id=account_id, label="每日任务") as (context, page):
+        if cookie_header:
+            cookie_count = inject_cookie_header(context, cookie_header)
+            if cookie_count == 0:
+                result.update({"ok": False, "auth_valid": False, "message": "invalid cookie", "cookie_str": ""})
+                _emit(account_id, "Cookie 字符串格式无效，未解析到任何键值", "error")
+                return result
+            _emit(account_id, f"已向浏览器注入 {cookie_count} 个 Cookie")
         if not _validate_session(page, account_id):
             result.update({"ok": False, "auth_valid": False, "message": "cookie expired", "cookie_str": ""})
             return result
@@ -256,6 +270,15 @@ def _do_daily_task(page: Page, account_id: Optional[int]) -> dict:
         except Exception:
             return False
 
+    def _signed_state_visible() -> bool:
+        for scope in scopes(page):
+            try:
+                if scope.locator("a.u-btn2-dis").count() > 0:
+                    return True
+            except Exception:
+                continue
+        return False
+
     _emit(account_id, "打开首页，准备日常签到...")
     try:
         page.goto(S.DAILY_HOME_URL, wait_until="domcontentloaded")
@@ -280,15 +303,7 @@ def _do_daily_task(page: Page, account_id: Optional[int]) -> dict:
 
     if btn_loc is None:
         # 检查是否已签到（已签到时按钮变为 u-btn2-dis，无 data-action='checkin'）
-        already_signed = False
-        for scope in scopes(page):
-            try:
-                if scope.locator("a.u-btn2-dis").count() > 0:
-                    already_signed = True
-                    break
-            except Exception:
-                continue
-        if already_signed:
+        if _signed_state_visible():
             _emit(account_id, "日常签到：今日已签到")
             return {"ok": True, "message": "今日已签到"}
         else:
@@ -314,7 +329,20 @@ def _do_daily_task(page: Page, account_id: Optional[int]) -> dict:
             _emit(account_id, f"日常签到返回：{str(data)[:100]}", "warn")
             return {"ok": False, "message": f"接口返回异常：{str(data)[:100]}"}
     except Exception as e:  # noqa: BLE001
-        _emit(account_id, "日常签到：点击后未捕获 dailyTask 接口（可能已完成）")
+        # 页面有时完成签到但响应监听因接口路径变化而超时，复核按钮状态后再判失败。
+        page.wait_for_timeout(1000)
+        if _signed_state_visible():
+            _emit(account_id, "日常签到成功（页面状态确认）")
+            return {"ok": True, "message": "签到成功（页面状态确认）"}
+        try:
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_timeout(1000)
+            if _signed_state_visible():
+                _emit(account_id, "日常签到：今日已签到（刷新确认）")
+                return {"ok": True, "message": "今日已签到（刷新确认）"}
+        except Exception:
+            pass
+        _emit(account_id, "日常签到：点击后未捕获 dailyTask 接口，页面状态也未确认", "warn")
         return {"ok": False, "message": f"未捕获签到接口：{e}"}
 
 

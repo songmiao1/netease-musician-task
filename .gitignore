@@ -10,3 +10,4 @@ test/
 .env
 .vscode
 app/data/
+.action-state/

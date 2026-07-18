@@ -121,6 +121,38 @@ def cookies_to_str(cookies: list[dict]) -> str:
     return "; ".join(pairs)
 
 
+def cookie_header_to_playwright(cookie_header: str) -> list[dict]:
+    """把浏览器 Cookie 字符串转换为 Playwright 可注入的 Cookie 列表。"""
+    cookies = []
+    for part in (cookie_header or "").split(";"):
+        part = part.strip()
+        if not part or "=" not in part:
+            continue
+        name, value = part.split("=", 1)
+        name = name.strip()
+        value = value.strip()
+        if not name:
+            continue
+        cookies.append(
+            {
+                "name": name,
+                "value": value,
+                "domain": ".music.163.com",
+                "path": "/",
+                "secure": True,
+            }
+        )
+    return cookies
+
+
+def inject_cookie_header(context, cookie_header: str) -> int:
+    """向当前浏览器上下文注入 Cookie，返回成功解析的 Cookie 数量。"""
+    cookies = cookie_header_to_playwright(cookie_header)
+    if cookies:
+        context.add_cookies(cookies)
+    return len(cookies)
+
+
 def has_login_cookie(cookies: list[dict]) -> bool:
     """仅判断本地是否留有登录 cookie；不能证明服务端会话仍有效。"""
     for c in cookies:

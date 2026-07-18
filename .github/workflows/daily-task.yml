@@ -1,0 +1,90 @@
+name: Daily NetEase Musician Tasks
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "本次执行的任务"
+        required: true
+        default: "checkin,auto"
+        type: choice
+        options:
+          - "checkin,auto"
+          - "checkin"
+          - "checkin,publish"
+          - "checkin,vip"
+          - "publish"
+          - "vip"
+  schedule:
+    # UTC 01:30 = 北京时间 09:30
+    - cron: "30 1 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netease-musician-daily-task
+  cancel-in-progress: false
+
+jobs:
+  run-tasks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Shanghai
+      PLAYWRIGHT_HEADLESS: "1"
+      PLAYWRIGHT_DEBUG_SCREENSHOT: "0"
+      APP_DATA_DIR: ${{ runner.temp }}/netease-action-data
+      NETEASE_COOKIE: ${{ secrets.NETEASE_COOKIE }}
+      MUSIC_U: ${{ secrets.MUSIC_U }}
+      NETEASE_ACTION_TASKS: ${{ github.event.inputs.tasks || vars.NETEASE_ACTION_TASKS || 'checkin,auto' }}
+      NETEASE_ACTION_INTERVAL_DAYS: ${{ vars.NETEASE_ACTION_INTERVAL_DAYS || '3' }}
+      NETEASE_ACTION_MAX_MONTHLY_SENDS: ${{ vars.NETEASE_ACTION_MAX_MONTHLY_SENDS || '4' }}
+      NETEASE_ACTION_STATE_PATH: .action-state/state.json
+      NETEASE_PUBLISH_MESSAGE: ${{ vars.NETEASE_PUBLISH_MESSAGE }}
+      NETEASE_SEARCH_KEYWORD: ${{ vars.NETEASE_SEARCH_KEYWORD || '你好' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cache Playwright browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Restore task state
+        uses: actions/cache/restore@v4
+        with:
+          path: .action-state
+          key: netease-action-state-${{ github.run_id }}
+          restore-keys: |
+            netease-action-state-
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Install Chromium system dependencies
+        run: python -m playwright install-deps chromium
+
+      - name: Install Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: python -m playwright install chromium
+
+      - name: Run NetEase musician tasks
+        run: python -m app.action_runner
+
+      - name: Save task state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .action-state
+          key: netease-action-state-${{ github.run_id }}
